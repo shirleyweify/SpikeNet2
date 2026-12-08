@@ -2,15 +2,84 @@
 #
 # Central constants shared by tuev_transfer_data.py, tuev_train_initial_model.py,
 # and tuev_prediction.py. EDIT THE PATHS before running.
+#
+# Machine-specific paths are resolved per platform: each entry below lists
+# candidates for 'mac' and 'windows' (auto-detected via sys.platform, or forced
+# by setting PLATFORM). The first candidate that exists wins, so the same file
+# works on every machine. Windows 'Documents' may be redirected into OneDrive
+# ('OneDrive', 'OneDrive - <Org>', localized names, ...); that is handled
+# automatically for paths under the GitHub folder.
 import os
+import sys
 
 _HERE = os.path.dirname(os.path.abspath(__file__))
 
-# ---- paths (EDIT THESE) --------------------------------------------------
+# ---- platform (EDIT OR AUTO-DETECT) ----------------------------------------
+# Force 'mac' or 'windows' if auto-detection picks the wrong machine
+# (e.g. when the data sits on a shared/network mount). None = auto-detect.
+PLATFORM = None
+
+IS_WINDOWS = (PLATFORM if PLATFORM in ('mac', 'windows')
+              else ('windows' if sys.platform.startswith('win') else 'mac')) == 'windows'
+
+
+def _first_existing(paths):
+    """First path in `paths` that exists; falls back to the first path."""
+    for p in paths:
+        if os.path.exists(p):
+            return p
+    return paths[0]
+
+
+def _home():
+    return os.path.expanduser('~')
+
+
+def _onedrive_docs_dirs():
+    """<home>/<OneDrive*>/Documents folders. The OneDrive folder name varies:
+    'OneDrive', 'OneDrive - The University of Hong Kong - Connect', etc."""
+    dirs = []
+    try:
+        names = os.listdir(_home())
+    except OSError:
+        return dirs
+    for name in names:
+        if name.lower().startswith('onedrive'):
+            d = os.path.join(_home(), name, 'Documents')
+            if os.path.isdir(d):
+                dirs.append(d)
+    return dirs
+
+
+def _github_root():
+    """Folder holding the user's GitHub clones. On Windows, Documents may be
+    redirected into OneDrive, so local Documents is tried first, then
+    OneDrive-backed Documents; on macOS, ~/GitHub is the native layout."""
+    home = _home()
+    candidates = ([os.path.join(home, 'Documents', 'GitHub'),
+                   os.path.join(home, 'GitHub')] if IS_WINDOWS else
+                  [os.path.join(home, 'GitHub'),
+                   os.path.join(home, 'Documents', 'GitHub')])
+    candidates += [os.path.join(d, 'GitHub') for d in _onedrive_docs_dirs()]
+    return _first_existing(candidates)
+
+
+# ---- paths (EDIT THESE) ---------------------------------------------------
 # Raw TUEV v2.0.0 corpus. Must contain train/ and eval/ subdirs, each with
 # <subject>/<id>.edf + <id>.rec  (same layout used by SpikeNet1 run_spikenet_tuev_split.py).
-TUEV_EDF_DIR  = '/Volumes/WD1T/Data/EEG/real_data/tuev_v2.0.0/edf'
-TUEV_NPY_DIR = '/Volumes/WD1T/Data/EEG/real_data/tuev37eeg128spikenet'  # optional, if you pre-converted to .npy
+# Add your machine's locations to the list for its platform.
+TUEV_EDF_DIR  = _first_existing({
+    'mac':     ['/Volumes/WD1T/Data/EEG/real_data/tuev_v2.0.0/edf'],
+    'windows': ['D:/Data/EEG/real_data/tuev_v2.0.0/edf'],
+}['windows' if IS_WINDOWS else 'mac'])
+TUEV_NPY_DIR  = _first_existing({                      # optional, if you pre-converted to .npy
+    'mac':     ['/Volumes/WD1T/Data/EEG/real_data/tuev37eeg128spikenet'],
+    'windows': ['D:/Data/EEG/real_data/tuev37eeg128spikenet'],
+}['windows' if IS_WINDOWS else 'mac'])
+
+# SpikeNet1 NestedDeepLearning output (split CSVs). Resolved per platform,
+# including OneDrive-redirected Documents folders.
+NLDL_OUTPUT_DIR = os.path.join(_github_root(), 'NestedDeepLearning', 'output')
 
 # Outputs (created automatically). Default under the repo so a smoke test works out of the box.
 TUEV_OUT_DIR  = os.path.join(_HERE, 'tuev_spikenet2')
@@ -42,6 +111,26 @@ LP_FREQ          = None   # low-pass (None = none, matching run_spikenet)
 # TUEV .rec event type in {1:SPSW, 2:GPED, 3:PLED} -> positive (IED);
 #                         {4:EYEM, 5:ARTF, 6:BCKG} -> negative.
 IED_TYPE_MAX_POSITIVE = 3
+
+# ---- continuous (hard-mining) inference (mirrors continurous.py) ----------
+TUEV_HARDMINE_PRED_DIR = os.path.join(TUEV_OUT_DIR, 'hardmine_preds')  # one score CSV per EDF
+SNIPPET_STEP           = 32                       # samples between 1-s snippet starts (0.25 s hop)
+TUEV_CONTINUOUS_CKPT   = os.path.join(MODEL_DIR, 'tuev_scratch_weights.ckpt')  # round-1 default
+TUEV_HARDMINE_CKPT     = os.path.join(MODEL_DIR, 'tuev_hardmine_weights.ckpt') # retrained each round
+
+# ---- hard mining (mirrors hard_mining.ipynb) ------------------------------
+HARDMINE_THRESHOLD   = 0.4                        # score > this = candidate false positive
+HARDMINE_CLUSTER_LEN = 2                          # min consecutive candidate snippets per cluster
+HARDMINE_WINDOW_SEC  = 3                          # mined window length in seconds
+HARDMINE_WINDOW      = HARDMINE_WINDOW_SEC * FQ   # 384 samples
+HARDMINE_MIN_SPACING = 3 * FQ                     # 384 samples between mined window starts (dedup)
+HARDMINE_NUM_POS_AUGMENTATIONS = 1                # Hardmine_BonoboDataset positive duplication
+HARDMINE_TOTAL_VOTES = 3                          # total_votes_received for mined LUT rows
+
+
+def lut_round_path(n):
+    """LUT after n-1 mining rounds (n>=2); the base LUT is TUEV_LUT."""
+    return os.path.join(TUEV_OUT_DIR, 'lut_tuev_round%d.csv' % n)
 
 # 19 monopolar channels AS NAMED IN YOUR EDF, in SpikeNet2's montage order
 # (Fp1,F3,C3,P3,F7,T3,T5,O1,Fz,Cz,Pz,Fp2,F4,C4,P4,F8,T4,T6,O2).

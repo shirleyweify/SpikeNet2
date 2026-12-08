@@ -31,7 +31,8 @@ from mne.filter import filter_data, notch_filter, resample
 import tuev_config as C
 
 # SpikeNet1 split selection (mirrors run_spikenet_tuev_split.py).
-NLDL_OUTPUT_DIR = '/Users/shirleywei/GitHub/NestedDeepLearning/output'
+# Path is resolved per platform (incl. OneDrive Documents) in tuev_config.py.
+NLDL_OUTPUT_DIR = C.NLDL_OUTPUT_DIR
 FOLDER_NAME_DEFAULT = 'tuev_bs64_lr1.0_gm0.5_sp10_seed8_outer2025_inter2024_single'
 SPLIT_TO_MODE = {'test': 'Test', 'train': 'Train', 'val': 'Val'}
 

@@ -70,6 +70,9 @@ class ResNet(LightningModule):
         return out
 
     def configure_optimizers(self):
-        optimizer = torch.optim.Adam(self.parameters(), lr=self.lr)
+        # weight_decay defaults to 0 (unchanged behavior); set it on the
+        # instance (e.g. model.weight_decay = 1e-4) to enable L2 regularization.
+        optimizer = torch.optim.Adam(self.parameters(), lr=self.lr,
+                                     weight_decay=getattr(self, 'weight_decay', 0.0))
         #optimizer = torch.optim.SGD(self.parameters(), lr=self.lr)
         return optimizer
