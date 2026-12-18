@@ -77,9 +77,30 @@ TUEV_NPY_DIR  = _first_existing({                      # optional, if you pre-co
     'windows': ['D:/Data/EEG/real_data/tuev37eeg128spikenet'],
 }['windows' if IS_WINDOWS else 'mac'])
 
-# SpikeNet1 NestedDeepLearning output (split CSVs). Resolved per platform,
-# including OneDrive-redirected Documents folders.
-NLDL_OUTPUT_DIR = os.path.join(_github_root(), 'NestedDeepLearning', 'output')
+# SpikeNet1 NestedDeepLearning output (split CSVs). The TUEV split lives under
+# the OneDrive NDLResults dir (the 256 Hz and 250 Hz corpora share the same
+# subject split). Resolved per platform: exact known path first, then any
+# OneDrive* profile dir, then the GitHub NestedDeepLearning repo.
+def _ndl_results_root():
+    candidates = [os.path.join(
+        _home(), 'OneDrive - The University of Hong Kong - Connect',
+        'NDLResults', 'real_data_results', 'tuev22eeg256nx128nz64')]
+    for d in _onedrive_docs_dirs():               # fallback: any OneDrive* dir
+        candidates.append(os.path.join(os.path.dirname(d), 'NDLResults',
+                                       'real_data_results', 'tuev22eeg256nx128nz64'))
+    candidates.append(os.path.join(_home(), 'Documents', 'GitHub',
+                                   'NestedDeepLearning', 'output'))
+    return _first_existing(candidates)
+
+NLDL_OUTPUT_DIR = _ndl_results_root()
+# Default split folder under NLDL_OUTPUT_DIR ('default' = official TUEV
+# train/eval division: eval/ -> Test, train/ -> Train+Val). Pass another
+# <folder_name> to tuev_transfer_data.py / tuev_relabel_lut.py to override.
+FOLDER_NAME_DEFAULT = 'bs64_lr0.001_gm1.0_sp10_seed8_default_inter2024_sc0.0_mse_single'
+# 5-fold CV split (same subject assignment as the NDL models; sc/mse suffix
+# does not affect the split). Each fold: train 232 / val 58 (rotating), fixed
+# test = official eval 80 subjects.
+FOLDER_NAME_CV5 = 'bs64_lr0.001_gm1.0_sp10_seed8_default_inter2024_sc0.001_mse_cv5'
 
 # Outputs (created automatically). Default under the repo so a smoke test works out of the box.
 TUEV_OUT_DIR  = os.path.join(_HERE, 'tuev_spikenet2')

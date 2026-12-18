@@ -31,9 +31,10 @@ from mne.filter import filter_data, notch_filter, resample
 import tuev_config as C
 
 # SpikeNet1 split selection (mirrors run_spikenet_tuev_split.py).
-# Path is resolved per platform (incl. OneDrive Documents) in tuev_config.py.
+# NLDL_OUTPUT_DIR and FOLDER_NAME_DEFAULT live in tuev_config.py
+# ('default' folder = official TUEV train/eval division).
 NLDL_OUTPUT_DIR = C.NLDL_OUTPUT_DIR
-FOLDER_NAME_DEFAULT = 'tuev_bs64_lr1.0_gm0.5_sp10_seed8_outer2025_inter2024_single'
+FOLDER_NAME_DEFAULT = C.FOLDER_NAME_DEFAULT
 SPLIT_TO_MODE = {'test': 'Test', 'train': 'Train', 'val': 'Val'}
 
 

@@ -45,18 +45,23 @@ except Exception:
 
 
 def compute_metrics(y, preds):
-    """Accuracy/recall/precision/specificity at threshold 0.5, plus AUPRC and AUC."""
+    """Accuracy/recall/precision/specificity/F1 at threshold 0.5, plus AUPRC and AUC."""
     p = (preds >= 0.5).astype(int)
     tp = int(((p == 1) & (y == 1)).sum())
     tn = int(((p == 0) & (y == 0)).sum())
     fp = int(((p == 1) & (y == 0)).sum())
     fn = int(((p == 0) & (y == 1)).sum())
     n = len(y)
+    recall = tp / (tp + fn) if (tp + fn) > 0 else 0.0
+    precision = tp / (tp + fp) if (tp + fp) > 0 else 0.0
+    f1 = (2 * precision * recall / (precision + recall)
+          if (precision + recall) > 0 else 0.0)
     return {
         'accuracy': (tp + tn) / n,
-        'recall': tp / (tp + fn),
-        'precision': tp / (tp + fp),
+        'recall': recall,
+        'precision': precision,
         'specificity': tn / (tn + fp),
+        'f1': f1,
         'auprc': average_precision_score(y, preds),
         'auc': roc_auc_score(y, preds),
     }
@@ -100,6 +105,9 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument('--ckpt', default=os.path.join(C.MODEL_DIR, 'tuev_scratch_weights.ckpt'))
+    ap.add_argument('--tag', default=None,
+                    help='suffix for output files (e.g. fold1): '
+                         'predictions_<set>_<tag>.csv, ROC/PR_<set>_<tag>.png')
     ap.add_argument('--accelerator', default='gpu', help="'gpu', 'cpu', or 'auto'")
     ap.add_argument('--devices', default=1)
     args = ap.parse_args()
@@ -117,6 +125,7 @@ def main():
                          enable_progress_bar=False, logger=False)
 
     df = pd.read_csv(C.TUEV_LUT, sep=';')   # note: original prediction.ipynb uses sep=','
+    tag_suffix = ('_%s' % args.tag) if args.tag else ''
     montage = CDAC_combine_montage()
     transform_val = transforms.Compose([
         cut_and_jitter(windowsize=C.WINDOWSIZE, max_offset=0, Fq=C.FQ),
@@ -135,15 +144,15 @@ def main():
         preds = np.concatenate([p.detach().cpu().numpy() for p in trainer.predict(model, dl)]).ravel()
         sdf['preds'] = preds
 
-        out_csv = os.path.join(C.PRED_DIR, 'predictions_%s.csv' % name)
+        out_csv = os.path.join(C.PRED_DIR, 'predictions_%s%s.csv' % (name, tag_suffix))
         sdf.to_csv(out_csv, index=False)
 
         y = sdf['fraction_of_yes'].round().astype(int).values
         if len(np.unique(y)) > 1:
             m = compute_metrics(y, preds)
-            print('%s: n=%d pos=%d | acc=%.4f rec=%.4f prec=%.4f spec=%.4f AUPRC=%.4f AUC=%.4f -> %s'
+            print('%s: n=%d pos=%d | acc=%.4f rec=%.4f prec=%.4f spec=%.4f F1=%.4f AUPRC=%.4f AUC=%.4f -> %s'
                   % (name, len(sdf), int(y.sum()), m['accuracy'], m['recall'],
-                     m['precision'], m['specificity'], m['auprc'], m['auc'], out_csv))
+                     m['precision'], m['specificity'], m['f1'], m['auprc'], m['auc'], out_csv))
             if _HAVE_MPL:
                 # ROC (AUC)
                 fpr, tpr, _ = roc_curve(y, preds)
@@ -154,8 +163,8 @@ def main():
                 plt.ylabel('True positive rate')
                 plt.title('TUEV %s ROC' % name)
                 plt.legend(loc='lower right')
-                plt.savefig(os.path.join(C.PRED_DIR, 'ROC_%s.png' % name), dpi=150,
-                            bbox_inches='tight')
+                plt.savefig(os.path.join(C.PRED_DIR, 'ROC_%s%s.png' % (name, tag_suffix)),
+                            dpi=150, bbox_inches='tight')
                 plt.close()
                 # Precision-Recall (AUPRC)
                 prec, rec, _ = precision_recall_curve(y, preds)
@@ -166,8 +175,8 @@ def main():
                 plt.title('TUEV %s Precision-Recall' % name)
                 plt.legend(loc='lower left')
                 plt.grid(alpha=0.3)
-                plt.savefig(os.path.join(C.PRED_DIR, 'PR_%s.png' % name), dpi=150,
-                            bbox_inches='tight')
+                plt.savefig(os.path.join(C.PRED_DIR, 'PR_%s%s.png' % (name, tag_suffix)),
+                            dpi=150, bbox_inches='tight')
                 plt.close()
         else:
             print('%s: n=%d single-class, metrics n/a -> %s' % (name, len(sdf), out_csv))
@@ -176,10 +185,12 @@ def main():
     run(df['Mode'] == 'Test', 'eval')                 # TUEV eval set
 
     # Loss curve from training, marked with best/stopping epoch (mode from ckpt name).
-    mode = 'finetune' if 'finetune' in os.path.basename(args.ckpt) else 'scratch'
-    plot_loss_curve(os.path.join(C.TUEV_OUT_DIR, 'loss_history_%s.csv' % mode),
-                    os.path.join(C.TUEV_OUT_DIR, 'loss_history_%s.json' % mode),
-                    os.path.join(C.PRED_DIR, 'loss_curve_%s.png' % mode))
+    ckpt_name = os.path.basename(args.ckpt)
+    mode = ('hardmine' if 'hardmine' in ckpt_name else
+            'finetune' if 'finetune' in ckpt_name else 'scratch')
+    plot_loss_curve(os.path.join(C.TUEV_OUT_DIR, 'loss_history_%s%s.csv' % (mode, tag_suffix)),
+                    os.path.join(C.TUEV_OUT_DIR, 'loss_history_%s%s.json' % (mode, tag_suffix)),
+                    os.path.join(C.PRED_DIR, 'loss_curve_%s%s.png' % (mode, tag_suffix)))
 
 
 if __name__ == '__main__':

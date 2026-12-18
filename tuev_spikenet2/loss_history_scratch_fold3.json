@@ -1,0 +1,5 @@
+{
+  "best_epoch": null,
+  "stopped_epoch": 22,
+  "best_model_path": "C:\\Users\\shirleywei\\Documents\\GitHub\\SpikeNet2\\tuev_spikenet2\\Models\\tuev_scratch_fold3_weights.ckpt"
+}

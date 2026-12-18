@@ -40,7 +40,9 @@ class TUEVContinuousSnippetDataset(Dataset):
     """
     def __init__(self, eeg, montage, transform, Fq=C.FQ, window_size=C.WINDOWSIZE,
                  step=C.SNIPPET_STEP):
-        signal = montage(torch.FloatTensor(eeg))                    # (37, T)
+        # montage on numpy (like BonoboDataset): CDAC_combine_montage uses
+        # np.mean, which breaks on torch tensors via __array_function__.
+        signal = torch.FloatTensor(montage(eeg))                    # (37, T)
         self.snippets = signal.unfold(
             dimension=1, size=window_size * Fq, step=step).permute(1, 0, 2)  # (n, 37, 128)
         self.transform = transform
@@ -49,7 +51,10 @@ class TUEVContinuousSnippetDataset(Dataset):
         return self.snippets.shape[0]
 
     def __getitem__(self, idx):
-        sig = self.snippets[idx].clone()                            # avoid in-place mutation
+        # numpy path like BonoboDataset: extremes_remover uses numpy-only
+        # attributes (signal.size), and the 95th-quantile normalization is
+        # computed with np.quantile.
+        sig = self.snippets[idx].numpy().copy()
         if self.transform is not None:
             sig = self.transform(sig)
         sig = sig / (np.quantile(np.abs(sig), q=0.95, method='linear',
