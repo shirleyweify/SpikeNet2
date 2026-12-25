@@ -1,5 +1,0 @@
-{
-  "best_epoch": 10,
-  "stopped_epoch": 20,
-  "best_model_path": "C:\\Users\\shirleywei\\Documents\\GitHub\\SpikeNet2\\tuev_spikenet2\\Models\\tuev_hardmine_weights.ckpt"
-}

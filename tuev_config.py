@@ -120,7 +120,11 @@ BATCH_SIZE  = 64
 LR          = 1e-4
 
 # ---- preprocessing (reference: SpikeNet1 run_spikenet_tuev_split.py / NDL src/preprocess.py) ----
-FLANK_SEC        = 0.25   # saved window = (WINDOWSIZE + 2*FLANK_SEC) s; SpikeNet2 crops to 1 s with jitter
+FLANK_SEC        = 0.5    # saved window = (WINDOWSIZE + 2*FLANK_SEC) s; SpikeNet2 crops to 1 s with jitter.
+                          # 2026-12-25: raised from 0.25 to 0.5 s to ALIGN the TUH event
+                          # segmentation with the NDL pipeline (0.5 s Z context) so every
+                          # TUH-trained model uses the same 9,584-segment dev corpus
+                          # (the previous 0.25 s flank kept 80 extra recording-edge events).
 MICRO_VOLT_SCALE = 1e6    # mne get_data() is Volts -> µV (extremes_remover thresholds are in µV)
 NEGATE           = True   # polarity flip, matching run_spikenet_tuev_split.read_edf_file
 NOTCH_FREQ       = 60     # US mains
